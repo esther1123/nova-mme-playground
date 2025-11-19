@@ -1,0 +1,84 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+package-lock.json
+yarn.lock
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+# Ignore Python lib directories but not CDK infrastructure/lib
+lambda/**/lib/
+lambda/**/lib64/
+**/lib/python*/
+**/lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+venv/
+ENV/
+env/
+.venv
+
+# AWS
+cdk.out/
+.cdk.staging/
+cdk.context.json
+*.swp
+.aws-sam/
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+logs/
+*.log
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# TypeScript compiled files (keeping source .ts files only)
+# Ignore compiled JS and declaration files in infrastructure
+infrastructure/**/*.js
+infrastructure/**/*.d.ts
+# But keep the compiled files in node_modules
+!infrastructure/node_modules/**
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Lambda layer packages
+lambda/layers/**/*.zip
+
+# Temporary files
+*.tmp
+.temp/
