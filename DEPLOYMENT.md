@@ -26,7 +26,6 @@ Complete guide for deploying the Nova Multimodal Embedding Playground applicatio
 
 ### Recommended AWS Region
 - **us-east-1** (US East - N. Virginia) - Best Bedrock model availability
-- Alternatively: us-west-2, eu-west-1 (check Bedrock model availability)
 
 ## Project Structure
 
@@ -51,7 +50,7 @@ nova-mme/
 ```bash
 # Clone the repository
 git clone <repository-url>
-cd nova-mme
+cd nova-mme-playground
 
 # Install frontend dependencies
 cd app
@@ -368,30 +367,10 @@ npm install
 npm run build
 ```
 
-## Security Checklist
-
-- [ ] Change default Cognito password policy if needed
-- [ ] Restrict CORS origins to your CloudFront domain
-- [ ] Enable CloudWatch log retention policies
-- [ ] Set up AWS Budgets and billing alerts
-- [ ] Review IAM roles for least privilege
-- [ ] Enable S3 versioning for production (if needed)
-- [ ] Configure CloudFront WAF rules (if needed)
-
-## Next Steps
-
-1. **Upload Test Assets**: Use the frontend to upload sample files
-2. **Test Search**: Try text and image-based searches
-3. **Monitor Usage**: Check CloudWatch metrics
-4. **Customize**: Modify UI components in `app/src/components/`
-5. **Extend**: Add new features following the existing patterns
-
 ## Support
 
 For issues or questions:
 - Check CloudWatch logs
-- Review [docs/design.md](docs/design.md) for architecture details
-- Review [docs/tasks.md](docs/tasks.md) for implementation details
 - Check AWS service quotas if hitting limits
 
 ## Resources
