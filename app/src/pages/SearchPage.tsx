@@ -4,7 +4,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DocumentPreview } from '@/components/DocumentPreview';
 import { AudioPreview } from '@/components/AudioPreview';
-import { VideoPreview } from '@/components/VideoPreview';
+import { VideoCard } from '@/components/VideoCard';
 import {
   SearchIcon,
   ImageIcon,
@@ -23,8 +23,17 @@ import {
 import type { AssetType, QueryType, AssetMetadata } from '@/lib/types';
 
 function SearchResultCard({ asset }: { asset: AssetMetadata }) {
+  // For video assets, use the specialized VideoCard component with similarity display and horizontal layout
+  if (asset.assetType === 'video') {
+    return <VideoCard video={asset} showSimilarity={true} layout="horizontal" />;
+  }
+
+  // For other asset types, use the existing card layout
   const score = asset.similarityScore || 0;
   const scorePercent = (score * 100).toFixed(1);
+
+  // Check if this is a PDF page (has parentAssetId and parentDocument)
+  const isPDFPage = asset.assetType === 'document' && asset.parentAssetId && asset.parentDocument;
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`;
@@ -44,8 +53,8 @@ function SearchResultCard({ asset }: { asset: AssetMetadata }) {
         return <FileTextIcon className="w-4 h-4 text-blue-600" />;
       case 'audio':
         return <MusicIcon className="w-4 h-4 text-green-600" />;
-      case 'video':
-        return <VideoIcon className="w-4 h-4 text-red-600" />;
+      default:
+        return null;
     }
   };
 
@@ -70,26 +79,49 @@ function SearchResultCard({ asset }: { asset: AssetMetadata }) {
             />
             <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-opacity pointer-events-none" />
           </div>
+        ) : isPDFPage && asset.thumbnailPresignedUrl ? (
+          // PDF Page: Show thumbnail with page number badge
+          <div className="relative mb-3 mt-2 rounded-lg overflow-hidden group bg-gray-100 h-48 flex items-center justify-center">
+            <img
+              src={asset.thumbnailPresignedUrl}
+              alt={`Page ${asset.pageNumber} of ${asset.parentDocument?.fileName}`}
+              className="w-full h-full object-contain transition-transform group-hover:scale-105"
+              loading="lazy"
+            />
+            <div className="absolute top-2 right-2 bg-blue-600 text-white px-3 py-1 rounded-full text-xs font-semibold shadow-lg">
+              Page {asset.pageNumber}
+            </div>
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-opacity pointer-events-none" />
+          </div>
         ) : asset.assetType === 'document' && asset.presignedUrl ? (
           <DocumentPreview fileName={asset.fileName} presignedUrl={asset.presignedUrl} />
         ) : asset.assetType === 'audio' && asset.presignedUrl ? (
           <AudioPreview fileName={asset.fileName} presignedUrl={asset.presignedUrl} />
-        ) : asset.assetType === 'video' && asset.presignedUrl ? (
-          <VideoPreview fileName={asset.fileName} presignedUrl={asset.presignedUrl} />
         ) : (
           <div className="w-full h-48 bg-gradient-to-br from-gray-100 to-gray-200 rounded-lg mb-3 mt-2 flex items-center justify-center">
-            {getTypeIcon() && (
-              <div className="w-16 h-16 opacity-30">
-                {asset.assetType === 'video' && <VideoIcon className="w-full h-full" />}
-              </div>
-            )}
+            <div className="w-16 h-16 opacity-30">
+              {getTypeIcon()}
+            </div>
           </div>
         )}
 
         <div className="flex-1 flex flex-col">
           {/* Score Badge and Title */}
           <div className="flex justify-between items-start mb-3">
-            <h3 className="font-semibold truncate flex-1 text-gray-900">{asset.fileName}</h3>
+            <div className="flex-1 min-w-0">
+              {isPDFPage ? (
+                <>
+                  <h3 className="font-semibold truncate text-gray-900">
+                    {asset.parentDocument?.fileName}
+                  </h3>
+                  <p className="text-sm text-blue-600 font-medium">
+                    Page {asset.pageNumber} {asset.parentDocument?.pageCount && `of ${asset.parentDocument.pageCount}`}
+                  </p>
+                </>
+              ) : (
+                <h3 className="font-semibold truncate text-gray-900">{asset.fileName}</h3>
+              )}
+            </div>
             <div className={`ml-2 px-2 py-1 text-xs rounded-full border font-semibold flex items-center gap-1 shrink-0 ${getScoreColor()}`}>
               {scorePercent}%
             </div>
@@ -99,36 +131,53 @@ function SearchResultCard({ asset }: { asset: AssetMetadata }) {
           <div className="space-y-2 mb-4 text-sm flex-1">
             <div className="flex items-center gap-2 text-gray-600">
               {getTypeIcon()}
-              <span className="capitalize">{asset.assetType}</span>
+              <span className="capitalize">{isPDFPage ? 'PDF Page' : asset.assetType}</span>
             </div>
             <div className="flex items-center gap-2 text-gray-600">
               <TagIcon className="w-4 h-4" />
               <span className="truncate">{asset.category}</span>
             </div>
-            <div className="flex items-center gap-2 text-gray-600">
-              <HardDriveIcon className="w-4 h-4" />
-              <span>{formatSize(asset.fileSize)}</span>
-            </div>
-            <div className="flex items-center gap-2 text-gray-600">
-              <CalendarIcon className="w-4 h-4" />
-              <span>{formatDate(asset.uploadTimestamp)}</span>
-            </div>
+            {!isPDFPage && (
+              <>
+                <div className="flex items-center gap-2 text-gray-600">
+                  <HardDriveIcon className="w-4 h-4" />
+                  <span>{formatSize(asset.fileSize)}</span>
+                </div>
+                <div className="flex items-center gap-2 text-gray-600">
+                  <CalendarIcon className="w-4 h-4" />
+                  <span>{formatDate(asset.uploadTimestamp)}</span>
+                </div>
+              </>
+            )}
+            {isPDFPage && asset.parentDocument?.presignedUrl && (
+              <a
+                href={asset.parentDocument.presignedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 text-blue-600 hover:text-blue-800 transition-colors"
+              >
+                <ExternalLinkIcon className="w-4 h-4" />
+                View Original PDF
+              </a>
+            )}
           </div>
 
           {/* View Button */}
-          {asset.presignedUrl && (
-            <a
-              href={asset.presignedUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block"
-            >
-              <Button size="sm" className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700">
-                <ExternalLinkIcon className="w-4 h-4 mr-2" />
-                View Asset
-              </Button>
-            </a>
-          )}
+          <div>
+            {asset.presignedUrl && (
+              <a
+                href={asset.presignedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block"
+              >
+                <Button size="sm" className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700">
+                  <ExternalLinkIcon className="w-4 h-4 mr-2" />
+                  {isPDFPage ? 'View This Page' : 'View Asset'}
+                </Button>
+              </a>
+            )}
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -610,7 +659,7 @@ export default function SearchPage() {
                     </div>
                   </CardHeader>
                   <CardContent className="pt-0">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <div className="space-y-4">
                       {resultsByType.video.map((asset) => (
                         <SearchResultCard key={asset.assetId} asset={asset} />
                       ))}

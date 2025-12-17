@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DocumentPreview } from '@/components/DocumentPreview';
 import { AudioPreview } from '@/components/AudioPreview';
-import { VideoPreview } from '@/components/VideoPreview';
+import { VideoCard } from '@/components/VideoCard';
 import {
   ImageIcon,
   FileTextIcon,
@@ -22,6 +22,15 @@ import type { AssetType, AssetMetadata } from '@/lib/types';
 const assetTypes: AssetType[] = ['image', 'document', 'audio', 'video'];
 
 function AssetCard({ asset }: { asset: AssetMetadata }) {
+  // For video assets, use the specialized VideoCard component
+  if (asset.assetType === 'video') {
+    return <VideoCard video={asset} showSimilarity={false} />;
+  }
+
+  // Check if this is a PDF with thumbnail (first page thumbnail)
+  const isPDF = asset.assetType === 'document' && asset.thumbnailPresignedUrl;
+
+  // For other asset types, use the existing card layout
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -40,8 +49,8 @@ function AssetCard({ asset }: { asset: AssetMetadata }) {
         return <FileTextIcon className="w-4 h-4 text-blue-600" />;
       case 'audio':
         return <MusicIcon className="w-4 h-4 text-green-600" />;
-      case 'video':
-        return <VideoIcon className="w-4 h-4 text-red-600" />;
+      default:
+        return null;
     }
   };
 
@@ -58,19 +67,31 @@ function AssetCard({ asset }: { asset: AssetMetadata }) {
             />
             <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-opacity pointer-events-none" />
           </div>
+        ) : isPDF ? (
+          // PDF: Show first page thumbnail
+          <div className="relative mb-3 mt-2 rounded-lg overflow-hidden group bg-gray-100 h-48 flex items-center justify-center">
+            <img
+              src={asset.thumbnailPresignedUrl}
+              alt={`${asset.fileName} - Page 1`}
+              className="w-full h-full object-contain transition-transform group-hover:scale-105"
+              loading="lazy"
+            />
+            {asset.details?.pageCount && asset.details.pageCount > 1 && (
+              <div className="absolute top-2 right-2 bg-blue-600 text-white px-2 py-1 rounded text-xs font-semibold shadow-lg">
+                {asset.details.pageCount} pages
+              </div>
+            )}
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-opacity pointer-events-none" />
+          </div>
         ) : asset.assetType === 'document' && asset.presignedUrl ? (
           <DocumentPreview fileName={asset.fileName} presignedUrl={asset.presignedUrl} />
         ) : asset.assetType === 'audio' && asset.presignedUrl ? (
           <AudioPreview fileName={asset.fileName} presignedUrl={asset.presignedUrl} />
-        ) : asset.assetType === 'video' && asset.presignedUrl ? (
-          <VideoPreview fileName={asset.fileName} presignedUrl={asset.presignedUrl} />
         ) : (
           <div className="w-full h-48 bg-gradient-to-br from-gray-100 to-gray-200 rounded-lg mb-3 mt-2 flex items-center justify-center">
-            {getTypeIcon() && (
-              <div className="w-16 h-16 opacity-30">
-                {asset.assetType === 'video' && <VideoIcon className="w-full h-full" />}
-              </div>
-            )}
+            <div className="w-16 h-16 opacity-30">
+              {getTypeIcon()}
+            </div>
           </div>
         )}
 

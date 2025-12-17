@@ -21,9 +21,46 @@ export interface AssetMetadata {
   fileSize: number;
   mimeType: string;
   userId: string;
+  parentAssetId?: string | null; // null for original assets, set for segments/pages
   presignedUrl?: string;
+  thumbnailPresignedUrl?: string; // for video thumbnails and PDF pages
   similarityScore?: number;
   details?: AssetDetails;
+  segments?: VideoSegment[]; // for videos with segments
+  parentDocument?: ParentDocumentInfo; // for PDF pages
+  pageNumber?: number; // for PDF pages (1-based)
+  pageIndex?: number; // for PDF pages (0-based)
+}
+
+// Video Segment
+export interface VideoSegment {
+  assetId: string;
+  segmentIndex: number;
+  startTime: number;
+  endTime: number;
+  duration: number;
+  similarity?: number; // for search results
+  thumbnailKey?: string;
+  thumbnailPresignedUrl?: string;
+  presignedUrl?: string;
+}
+
+// PDF Page (for paginated PDFs)
+export interface PDFPageInfo {
+  assetId: string;
+  pageIndex: number; // 0-based
+  pageNumber: number; // 1-based
+  thumbnailS3Key?: string;
+  thumbnailPresignedUrl?: string;
+}
+
+// Parent Document Info (for PDF pages)
+export interface ParentDocumentInfo {
+  assetId: string;
+  fileName: string;
+  pageCount?: number;
+  presignedUrl?: string; // URL to view the original PDF
+  downloadUrl?: string; // URL to download the original PDF
 }
 
 // Asset-specific details
@@ -33,19 +70,33 @@ export interface AssetDetails {
   height?: number;
   format?: string;
 
-  // Video
+  // Video (common)
   duration?: number;
   resolution?: string;
   codec?: string;
   fps?: number;
+  thumbnailS3Key?: string; // thumbnail for all videos
+
+  // Video (original long video)
+  isLongVideo?: boolean; // true if video > 30s
+  segmentCount?: number; // number of segments
+
+  // Video (segment)
+  segmentIndex?: number; // segment index in parent video
+  startTime?: number; // start time in original video (seconds)
+  endTime?: number; // end time in original video (seconds)
 
   // Audio
   sampleRate?: number;
   bitrate?: number;
   channels?: number;
 
-  // Document
-  pages?: number;
+  // Document (PDF)
+  pageCount?: number; // total number of pages in PDF
+  pages?: PDFPageInfo[]; // array of page information for paginated PDFs
+  pageNumber?: number; // for PDF pages (1-based)
+  pageIndex?: number; // for PDF pages (0-based)
+  // thumbnailS3Key?: string; // thumbnail key for PDF page
 }
 
 // API Responses

@@ -128,7 +128,30 @@ def convert_decimal(obj: Any) -> Any:
     return obj
 
 
-def generate_presigned_url(s3_client, bucket: str, key: str, expiration: int = 3600) -> str:
+def convert_floats_to_decimal(obj: Any) -> Any:
+    """
+    Recursively convert float values to Decimal for DynamoDB compatibility
+
+    DynamoDB does not support Python float types - it requires Decimal types for numeric values.
+    Use this function before writing data to DynamoDB via put_item or update_item.
+
+    Args:
+        obj: Object to convert (dict, list, or primitive)
+
+    Returns:
+        Object with all floats converted to Decimal
+    """
+    if isinstance(obj, dict):
+        return {k: convert_floats_to_decimal(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [convert_floats_to_decimal(item) for item in obj]
+    elif isinstance(obj, float):
+        return decimal.Decimal(str(obj))
+    else:
+        return obj
+
+
+def generate_presigned_url(s3_client, bucket: str, key: str, expiration: int = 3600, download: bool = False, filename: str = None) -> str:
     """
     Generate a presigned URL for S3 object access
 
@@ -137,6 +160,8 @@ def generate_presigned_url(s3_client, bucket: str, key: str, expiration: int = 3
         bucket: S3 bucket name
         key: S3 object key
         expiration: URL expiration time in seconds (default 1 hour)
+        download: If True, set Content-Disposition to attachment (force download)
+        filename: Optional filename for download (defaults to original filename)
 
     Returns:
         Presigned URL
@@ -172,6 +197,13 @@ def generate_presigned_url(s3_client, bucket: str, key: str, expiration: int = 3
 
         if file_ext in content_type_map:
             params['ResponseContentType'] = content_type_map[file_ext]
+
+        # Add Content-Disposition for download
+        if download:
+            # Use provided filename or extract from key
+            if not filename:
+                filename = key.split('/')[-1]
+            params['ResponseContentDisposition'] = f'attachment; filename="{filename}"'
 
         url = s3_client.generate_presigned_url(
             'get_object',

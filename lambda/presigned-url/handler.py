@@ -74,8 +74,10 @@ def lambda_handler(event, context):
         safe_filename = sanitize_filename(filename)
 
         # Create S3 key
+        # Use 'raw/' prefix for assets that need processing
+        # This triggers S3 event notification to process-upload Lambda
         timestamp = get_current_timestamp()
-        s3_key = f'{asset_type}/{category}/{timestamp}_{safe_filename}'
+        s3_key = f'raw/{asset_type}/{category}/{timestamp}_{safe_filename}'
 
         # Generate presigned URL for upload
         presigned_url = s3_client.generate_presigned_url(

@@ -260,6 +260,12 @@ class NovaEmbedding:
 
             if s3_uri:
                 # Use S3 URI for large documents
+                # Extract format from S3 URI and use the actual format
+                image_format = s3_uri.split('.')[-1].lower() if '.' in s3_uri else 'png'
+                # Map common extensions to API-supported formats
+                format_map = {'jpg': 'jpeg', 'png': 'png', 'gif': 'gif', 'webp': 'webp'}
+                image_format = format_map.get(image_format, 'png')
+
                 single_params['image'] = {
                     "detailLevel": "DOCUMENT_IMAGE",
                     "format": image_format,

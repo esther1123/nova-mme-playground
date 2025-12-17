@@ -132,8 +132,9 @@ def process_file_upload(file_data: dict, asset_type: str, category: str, user_id
     safe_filename = sanitize_filename(filename)
 
     # Create S3 key
+    # Use 'raw/' prefix for assets that need processing
     timestamp = get_current_timestamp()
-    s3_key = f'{asset_type}/{category}/{timestamp}_{safe_filename}'
+    s3_key = f'raw/{asset_type}/{category}/{timestamp}_{safe_filename}'
 
     # Upload to S3 with metadata for Process-Upload Lambda to use
     print(f'Uploading to S3: {ASSETS_BUCKET}/{s3_key}')

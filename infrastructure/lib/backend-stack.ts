@@ -113,6 +113,19 @@ export class BackendStack extends cdk.Stack {
       },
     });
 
+    // GSI 4: Query video segments by parent video ID
+    metadataTable.addGlobalSecondaryIndex({
+      indexName: 'ParentAssetIdIndex',
+      partitionKey: {
+        name: 'parentAssetId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      sortKey: {
+        name: 'uploadTimestamp',
+        type: dynamodb.AttributeType.NUMBER,
+      },
+    });
+
     // ========== S3 Assets Bucket ==========
     const assetsBucket = new s3.Bucket(this, 'AssetsBucket', {
       bucketName: `nova-mme-assets-${this.account}-${this.region}`,
@@ -143,7 +156,7 @@ export class BackendStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY, // For demo purposes
     });
 
-    // ========== Lambda Layer ==========
+    // ========== Lambda Layers ==========
     const sharedLayer = new SharedLambdaLayer(this, 'SharedLayer', {
       layerPath: path.join(__dirname, '../../lambda/layers/shared'),
       description: 'Shared utilities for Nova MME Lambda functions',
@@ -245,13 +258,43 @@ export class BackendStack extends cdk.Stack {
       memorySize: 256,
     });
 
+    // Video Segmentation Lambda (for long video processing)
+    // FFmpeg is included in the Docker image
+    const videoSegmentationLambda = new lambda.DockerImageFunction(this, 'VideoSegmentationFunction', {
+      code: lambda.DockerImageCode.fromImageAsset(path.join(__dirname, '../../lambda'), {
+        platform: cdk.aws_ecr_assets.Platform.LINUX_ARM64,
+        file: 'video-segmentation/Dockerfile',
+      }),
+      environment: lambdaEnv,
+      timeout: cdk.Duration.minutes(15),
+      memorySize: 3072,
+      architecture: lambda.Architecture.ARM_64,
+    });
+
+    // PDF Pagination Lambda (for PDF page splitting)
+    // Poppler-utils is included in the Docker image for pdf2image
+    const pdfPaginationLambda = new lambda.DockerImageFunction(this, 'PdfPaginationFunction', {
+      code: lambda.DockerImageCode.fromImageAsset(path.join(__dirname, '../../lambda'), {
+        platform: cdk.aws_ecr_assets.Platform.LINUX_ARM64,
+        file: 'pdf-pagination/Dockerfile',
+      }),
+      environment: lambdaEnv,
+      timeout: cdk.Duration.minutes(10),
+      memorySize: 2048,
+      architecture: lambda.Architecture.ARM_64,
+    });
+
     // Process Upload Lambda (S3 event trigger for embedding generation)
     const processUploadLambda = new lambda.DockerImageFunction(this, 'ProcessUploadFunction', {
       code: lambda.DockerImageCode.fromImageAsset(path.join(__dirname, '../../lambda'), {
         platform: cdk.aws_ecr_assets.Platform.LINUX_ARM64,
         file: 'process-upload/Dockerfile',
       }),
-      environment: lambdaEnv,
+      environment: {
+        ...lambdaEnv,
+        VIDEO_SEGMENTATION_FUNCTION_NAME: videoSegmentationLambda.functionName,
+        PDF_PAGINATION_FUNCTION_NAME: pdfPaginationLambda.functionName,
+      },
       timeout: cdk.Duration.minutes(5),
       memorySize: 1024,
       architecture: lambda.Architecture.ARM_64,
@@ -274,12 +317,16 @@ export class BackendStack extends cdk.Stack {
     assetsBucket.grantPut(presignedUrlLambda); // Grant put for presigned URL generation
     assetsBucket.grantPut(searchUploadTempLambda); // Grant put for temp search files
     assetsBucket.grantReadWrite(processUploadLambda);
+    assetsBucket.grantReadWrite(videoSegmentationLambda);
+    assetsBucket.grantReadWrite(pdfPaginationLambda);
 
     // DynamoDB permissions
     metadataTable.grantReadData(listLambda);
     metadataTable.grantReadData(searchLambda);
     metadataTable.grantReadData(categoriesLambda);
     metadataTable.grantReadWriteData(processUploadLambda);
+    metadataTable.grantReadWriteData(videoSegmentationLambda);
+    metadataTable.grantReadWriteData(pdfPaginationLambda);
 
     // Vector store permissions
     vectorStore.grantVectorAccess(searchLambda);
@@ -301,6 +348,11 @@ export class BackendStack extends cdk.Stack {
 
     searchLambda.addToRolePolicy(bedrockPolicy);
     processUploadLambda.addToRolePolicy(bedrockPolicy);
+
+    // Lambda invoke permissions
+    // Process Upload Lambda needs to invoke Video Segmentation Lambda and PDF Pagination Lambda
+    videoSegmentationLambda.grantInvoke(processUploadLambda);
+    pdfPaginationLambda.grantInvoke(processUploadLambda);
 
     // ========== HTTP API Gateway ==========
 

@@ -290,6 +290,7 @@ def query_vector_store(query_embedding, asset_type_filter, top_k):
 def fetch_and_group_results(vector_results):
     """
     Fetch metadata from DynamoDB and group results by asset type
+    For videos, aggregate segments and return parent video with segment details
 
     Args:
         vector_results: List of vector search results
@@ -330,17 +331,28 @@ def fetch_and_group_results(vector_results):
                 s3_client, ASSETS_BUCKET, s3_key, expiration=3600
             )
 
+    # Separate videos from other assets
+    videos = [item for item in items if item.get('assetType') == 'video']
+    non_videos = [item for item in items if item.get('assetType') != 'video']
+
+    # Aggregate video segments
+    aggregated_videos = aggregate_video_segments(videos) if videos else []
+
+    # Enrich PDF pages with parent document information
+    documents = [item for item in non_videos if item.get('assetType') == 'document']
+    enriched_documents = enrich_pdf_pages(documents) if documents else []
+
     # Group by asset type
     grouped = {
-        'document': [],
+        'document': enriched_documents,
         'image': [],
         'audio': [],
-        'video': []
+        'video': aggregated_videos
     }
 
-    for item in items:
+    for item in non_videos:
         asset_type = item.get('assetType')
-        if asset_type in grouped:
+        if asset_type in grouped and asset_type != 'document':  # Documents already processed
             grouped[asset_type].append(item)
 
     # Sort each group by similarity score
@@ -353,6 +365,7 @@ def fetch_and_group_results(vector_results):
 def fetch_metadata_for_results(vector_results):
     """
     Fetch metadata for a list of vector search results
+    Aggregates video segments into parent videos
 
     Args:
         vector_results: List of vector search results
@@ -388,7 +401,276 @@ def fetch_metadata_for_results(vector_results):
                 s3_client, ASSETS_BUCKET, s3_key, expiration=3600
             )
 
-    # Sort by similarity score
-    items.sort(key=lambda x: x.get('similarityScore', 0), reverse=True)
+    # Separate videos and documents from other assets
+    videos = [item for item in items if item.get('assetType') == 'video']
+    documents = [item for item in items if item.get('assetType') == 'document']
+    other_assets = [item for item in items if item.get('assetType') not in ['video', 'document']]
 
-    return items
+    # Aggregate video segments
+    aggregated_videos = aggregate_video_segments(videos) if videos else []
+
+    # Enrich PDF pages with parent document information
+    enriched_documents = enrich_pdf_pages(documents) if documents else []
+
+    # Combine and sort all results by similarity score
+    all_results = enriched_documents + other_assets + aggregated_videos
+    all_results.sort(key=lambda x: x.get('similarityScore', 0), reverse=True)
+
+    return all_results
+
+
+def enrich_pdf_pages(document_items):
+    """
+    Enrich PDF pages with parent document information
+
+    For regular documents (no parentAssetId): Return as-is
+    For PDF pages (has parentAssetId): Add parent PDF information
+
+    Args:
+        document_items: List of document asset items (may include PDF pages and regular documents)
+
+    Returns:
+        List of enriched document results
+    """
+    if not document_items:
+        return []
+
+    # Separate PDF pages from regular documents
+    pdf_pages = []
+    regular_docs = []
+
+    for item in document_items:
+        if item.get('parentAssetId'):
+            pdf_pages.append(item)
+        else:
+            regular_docs.append(item)
+
+    print(f'Found {len(pdf_pages)} PDF pages and {len(regular_docs)} regular documents')
+
+    # If no PDF pages, return regular documents
+    if not pdf_pages:
+        return regular_docs
+
+    # Collect unique parent PDF IDs
+    parent_ids = list(set(page.get('parentAssetId') for page in pdf_pages if page.get('parentAssetId')))
+
+    # Batch get parent PDF metadata from DynamoDB
+    if parent_ids:
+        parent_response = dynamodb.batch_get_item(
+            RequestItems={
+                METADATA_TABLE: {
+                    'Keys': [{'assetId': pid} for pid in parent_ids]
+                }
+            }
+        )
+        parent_items = convert_decimal(parent_response.get('Responses', {}).get(METADATA_TABLE, []))
+        parent_map = {item['assetId']: item for item in parent_items}
+    else:
+        parent_map = {}
+
+    # Enrich each PDF page with parent information
+    enriched_pages = []
+    for page in pdf_pages:
+        parent_id = page.get('parentAssetId')
+        parent_doc = parent_map.get(parent_id)
+
+        if parent_doc:
+            # Add parent document information
+            parent_s3_key = parent_doc.get('assetS3Key')
+            parent_info = {
+                'assetId': parent_doc.get('assetId'),
+                'fileName': parent_doc.get('fileName'),
+                'pageCount': parent_doc.get('details', {}).get('pageCount'),
+            }
+
+            # Add presigned URLs for parent document
+            if parent_s3_key:
+                # View URL (opens in browser)
+                parent_info['presignedUrl'] = generate_presigned_url(
+                    s3_client, ASSETS_BUCKET, parent_s3_key, expiration=3600
+                )
+                # Download URL (forces download with original filename)
+                parent_info['downloadUrl'] = generate_presigned_url(
+                    s3_client, ASSETS_BUCKET, parent_s3_key, expiration=3600,
+                    download=True, filename=parent_doc.get('fileName')
+                )
+
+            page['parentDocument'] = parent_info
+
+        # Add presigned URL for page thumbnail if available
+        thumbnail_key = page.get('details', {}).get('thumbnailS3Key')
+        if thumbnail_key:
+            page['thumbnailPresignedUrl'] = generate_presigned_url(
+                s3_client, ASSETS_BUCKET, thumbnail_key, expiration=3600
+            )
+
+        # Extract page information from details
+        details = page.get('details', {})
+        page['pageNumber'] = details.get('pageNumber', details.get('pageIndex', 0) + 1)
+        page['pageIndex'] = details.get('pageIndex', 0)
+
+        enriched_pages.append(page)
+
+    # Combine enriched pages with regular documents
+    all_documents = enriched_pages + regular_docs
+
+    return all_documents
+
+
+def aggregate_video_segments(video_items):
+    """
+    Aggregate video segments by parent video
+
+    For short videos (no parentAssetId): Return as-is
+    For segments (has parentAssetId): Group by parent and aggregate
+
+    Args:
+        video_items: List of video asset items (may include segments and short videos)
+
+    Returns:
+        List of aggregated video results
+    """
+    if not video_items:
+        return []
+
+    print(f'Aggregating {len(video_items)} video items')
+
+    # Separate short videos from segments
+    short_videos = []
+    segments = []
+
+    for item in video_items:
+        parent_id = item.get('parentAssetId')
+        if parent_id:
+            # This is a segment
+            segments.append(item)
+        else:
+            # This is an original video (short or long without segments in results)
+            # Add presigned URL for thumbnail if it exists
+            thumbnail_key = item.get('details', {}).get('thumbnailS3Key')
+            if thumbnail_key:
+                item['thumbnailPresignedUrl'] = generate_presigned_url(
+                    s3_client, ASSETS_BUCKET, thumbnail_key, expiration=3600
+                )
+            # Add download URL for video
+            s3_key = item.get('assetS3Key')
+            if s3_key:
+                item['downloadUrl'] = generate_presigned_url(
+                    s3_client, ASSETS_BUCKET, s3_key, expiration=3600,
+                    download=True, filename=item.get('fileName')
+                )
+            short_videos.append(item)
+
+    print(f'Found {len(short_videos)} short videos and {len(segments)} segments')
+
+    # Group segments by parent video ID
+    segments_by_parent = {}
+    for segment in segments:
+        parent_id = segment.get('parentAssetId')
+        if parent_id not in segments_by_parent:
+            segments_by_parent[parent_id] = []
+        segments_by_parent[parent_id].append(segment)
+
+    # Fetch parent video metadata and ALL segments for all segment groups
+    parent_videos = []
+    if segments_by_parent:
+        parent_ids = list(segments_by_parent.keys())
+        print(f'Fetching metadata for {len(parent_ids)} parent videos')
+
+        # Batch get parent video metadata
+        response = dynamodb.batch_get_item(
+            RequestItems={
+                METADATA_TABLE: {
+                    'Keys': [{'assetId': pid} for pid in parent_ids]
+                }
+            }
+        )
+
+        parent_items = convert_decimal(response.get('Responses', {}).get(METADATA_TABLE, []))
+
+        # Fetch ALL segments for each parent video (not just the matched ones)
+        all_segments_by_parent = {}
+        for parent_id in parent_ids:
+            print(f'Querying all segments for parent video: {parent_id}')
+            # Query GSI to get all segments for this parent
+            query_response = table.query(
+                IndexName='ParentAssetIdIndex',
+                KeyConditionExpression='parentAssetId = :pid',
+                ExpressionAttributeValues={':pid': parent_id}
+            )
+            all_parent_segments = convert_decimal(query_response.get('Items', []))
+
+            # Add presigned URLs for all segments
+            for seg in all_parent_segments:
+                seg_s3_key = seg.get('assetS3Key')
+                if seg_s3_key:
+                    seg['presignedUrl'] = generate_presigned_url(
+                        s3_client, ASSETS_BUCKET, seg_s3_key, expiration=3600
+                    )
+                seg_thumbnail_key = seg.get('details', {}).get('thumbnailS3Key')
+                if seg_thumbnail_key:
+                    seg['thumbnailPresignedUrl'] = generate_presigned_url(
+                        s3_client, ASSETS_BUCKET, seg_thumbnail_key, expiration=3600
+                    )
+
+            all_segments_by_parent[parent_id] = all_parent_segments
+            print(f'Found {len(all_parent_segments)} total segments for parent {parent_id}')
+
+        # Create aggregated video objects
+        for parent_item in parent_items:
+            parent_id = parent_item['assetId']
+            matched_segments = segments_by_parent.get(parent_id, [])
+            all_segments = all_segments_by_parent.get(parent_id, [])
+
+            # Create a map of matched segment IDs to similarity scores
+            matched_scores = {s['assetId']: s.get('similarityScore', 0) for s in matched_segments}
+
+            # Calculate max similarity across matched segments
+            max_similarity = max([s.get('similarityScore', 0) for s in matched_segments]) if matched_segments else 0
+
+            # Sort all segments by segment index
+            all_segments.sort(key=lambda s: s.get('details', {}).get('segmentIndex', 0))
+
+            # Add presigned URL for parent video thumbnail
+            parent_thumbnail_key = parent_item.get('details', {}).get('thumbnailS3Key')
+            if parent_thumbnail_key:
+                parent_item['thumbnailPresignedUrl'] = generate_presigned_url(
+                    s3_client, ASSETS_BUCKET, parent_thumbnail_key, expiration=3600
+                )
+
+            # Add download URL for parent video
+            parent_s3_key = parent_item.get('assetS3Key')
+            if parent_s3_key:
+                parent_item['downloadUrl'] = generate_presigned_url(
+                    s3_client, ASSETS_BUCKET, parent_s3_key, expiration=3600,
+                    download=True, filename=parent_item.get('fileName')
+                )
+
+            # Create aggregated result with ALL segments (not just matched ones)
+            aggregated = {
+                **parent_item,
+                'similarityScore': max_similarity,
+                'segments': [
+                    {
+                        'assetId': s['assetId'],
+                        'segmentIndex': s.get('details', {}).get('segmentIndex', 0),
+                        'startTime': s.get('details', {}).get('startTime', 0),
+                        'endTime': s.get('details', {}).get('endTime', 0),
+                        'duration': s.get('details', {}).get('duration', 0),
+                        'similarity': matched_scores.get(s['assetId'], 0),  # Use matched score if available, else 0
+                        'thumbnailKey': s.get('details', {}).get('thumbnailS3Key'),
+                        'thumbnailPresignedUrl': s.get('thumbnailPresignedUrl'),
+                        'presignedUrl': s.get('presignedUrl')
+                    }
+                    for s in all_segments
+                ]
+            }
+
+            parent_videos.append(aggregated)
+
+    # Combine short videos and aggregated long videos
+    all_videos = short_videos + parent_videos
+
+    print(f'Aggregation complete: {len(all_videos)} total video results')
+
+    return all_videos

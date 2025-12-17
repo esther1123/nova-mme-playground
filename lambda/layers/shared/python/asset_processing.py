@@ -233,45 +233,109 @@ def validate_file_size(file_size: int, asset_type: str) -> bool:
     return file_size <= limit
 
 
-def convert_pdf_to_image(pdf_content: bytes, dpi: int = 200) -> Tuple[bytes, str]:
+def get_pdf_page_count(pdf_content: bytes) -> int:
     """
-    Convert PDF to image (first page) using pdf2image
+    Get the number of pages in a PDF
 
     Args:
         pdf_content: PDF file bytes
+
+    Returns:
+        Number of pages in the PDF
+    """
+    try:
+        from PyPDF2 import PdfReader
+
+        pdf_file = io.BytesIO(pdf_content)
+        pdf = PdfReader(pdf_file)
+        return len(pdf.pages)
+    except Exception as e:
+        print(f'Error getting PDF page count: {str(e)}')
+        raise
+
+
+def convert_pdf_to_image(pdf_content: bytes, page_number: int = 1, dpi: int = 200, output_format: str = 'png') -> Tuple[bytes, str]:
+    """
+    Convert PDF page to image using pdf2image
+    Returns PNG format by default for lossless quality
+
+    Args:
+        pdf_content: PDF file bytes
+        page_number: Page number to convert (1-based, default: 1 for first page)
         dpi: DPI for rendering (default 200)
+        output_format: Output format ('jpeg' or 'png', default: 'png' for lossless quality)
 
     Returns:
         Tuple of (image_bytes, format)
     """
     try:
         from pdf2image import convert_from_bytes
+        from PIL import Image
 
-        # Convert PDF bytes to images using pdf2image
-        # This will return a list of PIL Image objects, one per page
+        # Convert specified page to image
         images = convert_from_bytes(
             pdf_content,
             dpi=dpi,
-            first_page=1,
-            last_page=1,  # Only convert first page
-            fmt='png'
+            first_page=page_number,
+            last_page=page_number,
+            fmt='png'  # pdf2image internal format
         )
 
         if not images:
-            raise ValueError('No pages found in PDF')
+            raise ValueError(f'No pages found in PDF or could not convert page {page_number}')
 
-        # Get the first page image
+        # Get the page image
         img = images[0]
 
-        # Convert to PNG bytes
+        # Convert to requested format
         img_bytes = io.BytesIO()
-        img.save(img_bytes, format='PNG')
-        img_bytes.seek(0)
-
-        return img_bytes.read(), 'png'
+        if output_format.lower() == 'jpeg':
+            # Convert RGBA to RGB if necessary (JPEG doesn't support transparency)
+            if img.mode in ('RGBA', 'LA', 'P'):
+                background = Image.new('RGB', img.size, (255, 255, 255))
+                if img.mode == 'P':
+                    img = img.convert('RGBA')
+                background.paste(img, mask=img.split()[-1] if img.mode == 'RGBA' else None)
+                img = background
+            img.save(img_bytes, format='JPEG', quality=95)
+            return img_bytes.getvalue(), 'jpeg'
+        else:
+            # PNG format (lossless)
+            img.save(img_bytes, format='PNG')
+            img_bytes.seek(0)
+            return img_bytes.read(), 'png'
 
     except Exception as e:
-        print(f'Error converting PDF to image: {str(e)}')
+        print(f'Error converting PDF page {page_number} to image: {str(e)}')
+        raise
+
+
+def create_thumbnail(image_bytes: bytes, max_size: Tuple[int, int] = (300, 300)) -> bytes:
+    """
+    Create a thumbnail from image bytes
+    Returns JPEG format for faster loading in UI
+
+    Args:
+        image_bytes: Original image bytes
+        max_size: Maximum size for thumbnail (width, height)
+
+    Returns:
+        Thumbnail image bytes (JPEG format)
+    """
+    try:
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(image_bytes))
+        img.thumbnail(max_size, Image.Resampling.LANCZOS)
+
+        # Convert to JPEG for smaller file size (faster loading)
+        thumb_bytes = io.BytesIO()
+        img.convert('RGB').save(thumb_bytes, format='JPEG', quality=85, optimize=True)
+        thumb_bytes.seek(0)
+
+        return thumb_bytes.read()
+    except Exception as e:
+        print(f'Error creating thumbnail: {str(e)}')
         raise
 
 

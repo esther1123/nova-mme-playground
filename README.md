@@ -86,7 +86,6 @@ nova-mme/
 - AWS Account with Bedrock access
 - AWS CLI configured
 - AWS CDK v2 installed globally (`npm install -g aws-cdk`)
-- Docker
 
 ## Deployment
 
@@ -100,6 +99,12 @@ npm install
 # Infrastructure
 cd ../infrastructure
 npm install
+
+# Lambda (if using Python)
+cd ../lambda/layers/shared
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
 ```
 
 ### 2. Build Frontend
@@ -193,3 +198,25 @@ Estimated monthly cost for light usage: $20-50
 - No CI/CD pipeline
 - Single environment (production)
 
+## Future Enhancements
+
+- Asset management (delete, edit, organize)
+- Advanced search filters
+- Search history
+- Asset collections
+- Collaboration features
+- API documentation (OpenAPI/Swagger)
+- Comprehensive test coverage
+- Performance optimizations
+- Multi-region deployment
+
+## License
+
+This is a demo project for evaluation purposes.
+
+## Support
+
+For issues or questions, refer to the documentation in the `docs/` directory:
+- [Requirements](docs/requirements.md)
+- [System Design](docs/design.md)
+- [Development Tasks](docs/tasks.md)

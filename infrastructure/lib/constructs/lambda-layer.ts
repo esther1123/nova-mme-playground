@@ -40,7 +40,7 @@ export class SharedLambdaLayer extends Construct {
               'echo "Starting bundling process..."',
               'cd /asset-input',
               // Install only boto3 (main AWS SDK dependency)
-              'pip install --no-cache-dir boto3>=1.35.0 -t /asset-output/python',
+              'pip install --no-cache-dir "boto3>=1.35.0" -t /asset-output/python',
               // Copy custom Python modules
               'cp -r python/* /asset-output/python/',
               // Verify output

@@ -355,7 +355,7 @@ export default function UploadPage() {
         <div className="space-y-6">
           <Card className="bg-gradient-to-br from-purple-50 to-blue-50">
             <CardHeader>
-              <CardTitle className="text-lg">File Size Limits</CardTitle>
+              <CardTitle className="text-lg">Asset Limit</CardTitle>
             </CardHeader>
             <CardContent>
               <ul className="space-y-3">
@@ -365,7 +365,7 @@ export default function UploadPage() {
                   </div>
                   <div>
                     <p className="font-medium">Images</p>
-                    <p className="text-sm text-gray-600">Max 64 MB</p>
+                    <p className="text-sm text-gray-600">Max 50 MB</p>
                   </div>
                 </li>
                 <li className="flex items-center gap-3">
@@ -383,15 +383,6 @@ export default function UploadPage() {
                   </div>
                   <div>
                     <p className="font-medium">Audio</p>
-                    <p className="text-sm text-gray-600">Max 30 seconds</p>
-                  </div>
-                </li>
-                <li className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-red-600 rounded-lg flex items-center justify-center">
-                    <VideoIcon className="w-4 h-4 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-medium">Video</p>
                     <p className="text-sm text-gray-600">Max 30 seconds</p>
                   </div>
                 </li>
