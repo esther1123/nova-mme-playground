@@ -1,0 +1,183 @@
+{
+  "cost_monitoring_dashboard": {
+    "title": "Nova MME Cost Monitoring Dashboard",
+    "description": "Template for monitoring Nova MME solution costs",
+    "metrics": {
+      "primary_kpis": [
+        {
+          "name": "Total Monthly Cost",
+          "target": "< $1000",
+          "alert_threshold": "$800",
+          "calculation": "sum(all_services_cost)"
+        },
+        {
+          "name": "Cost per Search",
+          "target": "< $0.05",
+          "alert_threshold": "$0.04",
+          "calculation": "total_cost / search_count"
+        },
+        {
+          "name": "Cost per User",
+          "target": "< $5",
+          "alert_threshold": "$4",
+          "calculation": "total_cost / active_users"
+        },
+        {
+          "name": "Bedrock Cost Ratio",
+          "target": "< 90%",
+          "alert_threshold": "85%",
+          "calculation": "bedrock_cost / total_cost * 100"
+        }
+      ],
+      "service_breakdown": [
+        {
+          "service": "AWS Lambda",
+          "cost_components": ["requests", "compute_time"],
+          "optimization_target": "< 5% of total cost"
+        },
+        {
+          "service": "Amazon Bedrock",
+          "cost_components": ["input_tokens"],
+          "optimization_target": "< 85% of total cost"
+        },
+        {
+          "service": "Amazon S3",
+          "cost_components": ["storage", "requests"],
+          "optimization_target": "< 5% of total cost"
+        },
+        {
+          "service": "Amazon DynamoDB",
+          "cost_components": ["read_requests", "write_requests", "storage"],
+          "optimization_target": "< 2% of total cost"
+        },
+        {
+          "service": "API Gateway",
+          "cost_components": ["requests"],
+          "optimization_target": "< 3% of total cost"
+        },
+        {
+          "service": "CloudFront",
+          "cost_components": ["data_transfer", "requests"],
+          "optimization_target": "< 3% of total cost"
+        },
+        {
+          "service": "Cognito",
+          "cost_components": ["monthly_active_users"],
+          "optimization_target": "< 2% of total cost"
+        }
+      ]
+    },
+    "alerts": {
+      "cost_thresholds": [
+        {
+          "type": "daily_budget",
+          "threshold": "$50",
+          "action": "email_notification"
+        },
+        {
+          "type": "monthly_budget",
+          "threshold": "$1000",
+          "action": "email_notification + slack_alert"
+        },
+        {
+          "type": "anomaly_detection",
+          "threshold": "20% increase",
+          "action": "immediate_alert"
+        }
+      ],
+      "usage_patterns": [
+        {
+          "metric": "bedrock_token_usage",
+          "threshold": "1M tokens/day",
+          "action": "review_caching_strategy"
+        },
+        {
+          "metric": "lambda_cold_starts",
+          "threshold": "> 5%",
+          "action": "consider_provisioned_concurrency"
+        },
+        {
+          "metric": "s3_storage_growth",
+          "threshold": "> 20%/month",
+          "action": "implement_lifecycle_policy"
+        }
+      ]
+    },
+    "optimization_recommendations": {
+      "immediate_actions": [
+        "Enable ARM64 for all Lambda functions",
+        "Set up S3 Intelligent Tiering",
+        "Configure DynamoDB on-demand mode",
+        "Implement basic caching for embeddings"
+      ],
+      "short_term_actions": [
+        "Analyze and optimize high-frequency queries",
+        "Implement batch processing for file uploads",
+        "Set up CloudWatch cost anomaly detection",
+        "Create automated cost reports"
+      ],
+      "long_term_actions": [
+        "Negotiate enterprise discounts",
+        "Consider Savings Plans for predictable workloads",
+        "Implement advanced caching strategies",
+        "Optimize embedding model usage"
+      ]
+    },
+    "cost_forecasting": {
+      "growth_scenarios": [
+        {
+          "scenario": "linear_growth",
+          "formula": "base_cost + (growth_rate * time_period)",
+          "parameters": {
+            "base_cost": 100,
+            "growth_rate": 0.1,
+            "time_period": "months"
+          }
+        },
+        {
+          "scenario": "exponential_growth",
+          "formula": "base_cost * (1 + growth_rate) ^ time_period",
+          "parameters": {
+            "base_cost": 100,
+            "growth_rate": 0.2,
+            "time_period": "months"
+          }
+        }
+      ],
+      "capacity_planning": {
+        "search_volume_tiers": [
+          {"tier": "basic", "searches_per_month": "< 10K", "estimated_cost": "$50-200"},
+          {"tier": "standard", "searches_per_month": "10K-100K", "estimated_cost": "$200-2K"},
+          {"tier": "premium", "searches_per_month": "100K-1M", "estimated_cost": "$2K-20K"},
+          {"tier": "enterprise", "searches_per_month": "> 1M", "estimated_cost": "$20K+"}
+        ]
+      }
+    }
+  },
+  "implementation_guide": {
+    "cloudwatch_setup": {
+      "custom_metrics": [
+        "nova_mme_search_count",
+        "nova_mme_embedding_tokens",
+        "nova_mme_active_users",
+        "nova_mme_cost_per_search"
+      ],
+      "dashboards": [
+        "Cost Overview Dashboard",
+        "Usage Metrics Dashboard",
+        "Performance vs Cost Dashboard"
+      ]
+    },
+    "cost_allocation_tags": [
+      {"key": "Project", "value": "nova-mme"},
+      {"key": "Environment", "value": "production|staging|development"},
+      {"key": "Component", "value": "frontend|backend|storage|ml"},
+      {"key": "CostCenter", "value": "engineering|research|operations"}
+    ],
+    "automation_scripts": {
+      "daily_cost_report": "Generate daily cost breakdown",
+      "weekly_optimization_check": "Identify optimization opportunities",
+      "monthly_forecast_update": "Update cost forecasts based on usage trends"
+    }
+  }
+}

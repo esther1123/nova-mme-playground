@@ -1,0 +1,27 @@
+{
+  "api": {
+    "baseUrl": "https://<api-gateway-id>.execute-api.<region>.amazonaws.com",
+    "region": "<aws-region>"
+  },
+  "cognito": {
+    "userPoolId": "<region>_<pool-id>",
+    "clientId": "<client-id>",
+    "region": "<aws-region>"
+  },
+  "credentials": {
+    "username": "<your_username>",
+    "password": "<your_password>"
+  },
+  "deployment_info": {
+    "note": "Replace placeholders with actual values from your CDK deployment outputs",
+    "placeholders": {
+      "<api-gateway-id>": "API Gateway ID from CDK output",
+      "<region>": "AWS region (e.g., us-east-1)",
+      "<pool-id>": "Cognito User Pool ID suffix",
+      "<client-id>": "Cognito User Pool Client ID",
+      "<aws-region>": "AWS region for Cognito",
+      "<your_username>": "Your Cognito username",
+      "<your_password>": "Your Cognito password"
+    }
+  }
+}
